@@ -2511,7 +2511,10 @@ export default function IdPage() {
     }
 
     checkSteps();
-    setIndivisual(shapes.find((shape) => indivisual?.id === shape.id) || null);
+    setIndivisual((currentIndivisual) => {
+      if (!currentIndivisual) return null;
+      return shapes.find((shape) => shape.id === currentIndivisual.id) || null;
+    });
     drawCanvas(offset, scale);
     drawScreenshot(offset, scale);
   };
