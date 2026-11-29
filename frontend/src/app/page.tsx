@@ -2771,6 +2771,7 @@ export default function IdPage() {
     setPendingStepDelete(null);
     setIsDeleteStepConfirmOpen(false);
     updateShapes([...shapes]);
+    updateCurves([...curves]);
   };
 
   const applyProjectUpdatedEvent = (event: ProjectUpdatedEvent) => {

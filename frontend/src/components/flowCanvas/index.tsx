@@ -18,7 +18,7 @@ import {
   type Node,
   type NodeProps,
   type OnNodeDrag,
-  type OnDelete,
+  type OnBeforeDelete,
   type ReactFlowInstance,
 } from "@xyflow/react";
 import type { ProjectCursor, ProjectUser } from "@/apis/realtime";
@@ -286,12 +286,13 @@ export default function FlowCanvas({
     [onConnect]
   );
 
-  const handleDelete: OnDelete<FlowNode, Edge> = useCallback(
+  const handleBeforeDelete: OnBeforeDelete<FlowNode, Edge> = useCallback(
     ({ nodes: deletedNodes, edges: deletedEdges }) => {
       onDelete(
         deletedNodes.map((node) => node.id),
         deletedEdges.map((edge) => edge.id)
       );
+      return Promise.resolve(false);
     },
     [onDelete]
   );
@@ -316,7 +317,7 @@ export default function FlowCanvas({
         onNodeDrag={handleNodeDrag}
         onNodeDragStop={handleNodeDragStop}
         onConnect={handleConnect}
-        onDelete={handleDelete}
+        onBeforeDelete={handleBeforeDelete}
         deleteKeyCode={["Backspace", "Delete"]}
         onInit={(instance) => {
           reactFlowInstanceRef.current = instance;
