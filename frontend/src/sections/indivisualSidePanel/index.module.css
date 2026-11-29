@@ -715,6 +715,61 @@
   text-decoration: line-through;
 }
 
+.taskTitleInput {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid #3478f6;
+  border-radius: 4px;
+  outline: 0;
+  padding: 3px 5px;
+  color: #43546b;
+  font-size: 10px;
+}
+
+.taskEditActions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.taskEditAction,
+.editTask {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #98a4b3;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.editTask {
+  margin-left: auto;
+  opacity: 0;
+}
+
+.taskItem:hover .editTask,
+.editTask:focus-visible {
+  opacity: 1;
+}
+
+.taskEditAction:hover,
+.editTask:hover {
+  background: #edf4ff;
+  color: #3478f6;
+}
+
+.taskEditAction:disabled {
+  color: #b7c1ce;
+  cursor: default;
+}
+
 .removeTask {
   display: inline-flex;
   width: 22px;
@@ -722,7 +777,7 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  margin-left: auto;
+  margin-left: 0;
   border: 0;
   border-radius: 4px;
   background: transparent;

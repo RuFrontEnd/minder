@@ -24,6 +24,7 @@ import {
   Circle,
   FileText,
   Paperclip,
+  Pencil,
   Plus,
   Send,
   Trash2,
@@ -127,6 +128,8 @@ export default function IndivisualSidePanel(
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [taskText, setTaskText] = useState("");
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [editingTaskTitle, setEditingTaskTitle] = useState("");
   const [attachmentsByStep, setAttachmentsByStep] = useState<
     Record<string, AttachmentItem[]>
   >({});
@@ -291,6 +294,11 @@ export default function IndivisualSidePanel(
       });
   }, [props.indivisual?.id, props.projectId]);
 
+  useEffect(() => {
+    setEditingTaskId(null);
+    setEditingTaskTitle("");
+  }, [props.indivisual?.id]);
+
   const onSubmitTask = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const title = taskText.trim();
@@ -353,6 +361,38 @@ export default function IndivisualSidePanel(
       );
     } catch (error) {
       console.error("Failed to update task owner:", error);
+    }
+  };
+
+  const onStartTaskEditing = (task: TaskItem) => {
+    setEditingTaskId(task.id);
+    setEditingTaskTitle(task.title);
+  };
+
+  const onCancelTaskEditing = () => {
+    setEditingTaskId(null);
+    setEditingTaskTitle("");
+  };
+
+  const onSaveTaskEditing = async (taskId: string) => {
+    const task = tasks.find((item) => item.id === taskId);
+    const title = editingTaskTitle.trim();
+    if (!task || !props.indivisual || !props.currentUserId || !title) return;
+
+    try {
+      const response = await updateTask(props.indivisual.id, taskId, {
+        title,
+        completed: task.completed,
+        ownerId: task.owner || props.currentUserId,
+      });
+      setTasks((current) =>
+        current.map((item) =>
+          item.id === taskId ? { ...item, title: response.data.title } : item
+        )
+      );
+      onCancelTaskEditing();
+    } catch (error) {
+      console.error("Failed to edit task:", error);
     }
   };
 
@@ -924,13 +964,67 @@ export default function IndivisualSidePanel(
                           avatarSize="2xs"
                           ariaLabel={`Assign ${task.title} to a member`}
                         />
-                        <span
-                          className={`${styles.taskTitle} ${
-                            task.completed ? styles.taskTitleCompleted : ""
-                          }`}
-                        >
-                          {task.title}
-                        </span>
+                        {editingTaskId === task.id ? (
+                          <input
+                            className={styles.taskTitleInput}
+                            value={editingTaskTitle}
+                            aria-label={`Edit ${task.title}`}
+                            autoFocus
+                            onChange={(event) =>
+                              setEditingTaskTitle(event.target.value)
+                            }
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.preventDefault();
+                                void onSaveTaskEditing(task.id);
+                              }
+                              if (event.key === "Escape") {
+                                onCancelTaskEditing();
+                              }
+                            }}
+                          />
+                        ) : (
+                          <span
+                            className={`${styles.taskTitle} ${
+                              task.completed ? styles.taskTitleCompleted : ""
+                            }`}
+                          >
+                            {task.title}
+                          </span>
+                        )}
+                        {editingTaskId === task.id ? (
+                          <span className={styles.taskEditActions}>
+                            <button
+                              type="button"
+                              className={styles.taskEditAction}
+                              aria-label="Save task"
+                              title="Save task"
+                              disabled={!editingTaskTitle.trim()}
+                              onClick={() => void onSaveTaskEditing(task.id)}
+                            >
+                              <Check size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.taskEditAction}
+                              aria-label="Cancel task edit"
+                              title="Cancel task edit"
+                              onClick={onCancelTaskEditing}
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className={styles.editTask}
+                            aria-label={`Edit ${task.title}`}
+                            title={`Edit ${task.title}`}
+                            onClick={() => onStartTaskEditing(task)}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                        )}
                         <button
                           type="button"
                           className={styles.removeTask}
