@@ -2769,23 +2769,31 @@ export default function IdPage() {
         );
         remoteStep.description = String(data.description || "");
         remoteStep.ac = String(data.ac || "");
+        (remoteStep as CommonTypes.Step & { owner?: string; asignee?: string }).owner =
+          String(data.ownerId || "");
+        (remoteStep as CommonTypes.Step & { owner?: string; asignee?: string }).asignee =
+          String(data.ownerId || "");
         updateShapes([...shapes, remoteStep]);
         return;
       }
 
-      existingStep.p = {
+      const updatedStep = cloneDeep(existingStep);
+      updatedStep.p = {
         x,
         y,
       };
-      existingStep.title = String(data.title || "");
-      existingStep.description = String(data.description || "");
-      existingStep.ac = String(data.ac || "");
-      (existingStep as CommonTypes.Step & { owner?: string }).owner = String(
-        data.ownerId || ""
+      updatedStep.title = String(data.title || "");
+      updatedStep.description = String(data.description || "");
+      updatedStep.ac = String(data.ac || "");
+      (updatedStep as CommonTypes.Step & { owner?: string; asignee?: string }).owner =
+        String(data.ownerId || "");
+      (updatedStep as CommonTypes.Step & { owner?: string; asignee?: string }).asignee =
+        String(data.ownerId || "");
+      updatedStep.w = Number(data.width);
+      updatedStep.h = Number(data.height);
+      updateShapes(
+        shapes.map((shape) => (shape.id === stepId ? updatedStep : shape))
       );
-      existingStep.w = Number(data.width);
-      existingStep.h = Number(data.height);
-      updateShapes([...shapes]);
       return;
     }
 
