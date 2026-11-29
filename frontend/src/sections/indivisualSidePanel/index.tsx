@@ -343,6 +343,39 @@ export default function IndivisualSidePanel(
       if (taskId) {
         setTasks((current) => current.filter((task) => task.id !== taskId));
       }
+      return;
+    }
+
+    if (
+      event.eventType === "message.created" ||
+      event.eventType === "message.updated"
+    ) {
+      const message = {
+        id: String(data.id || ""),
+        text: String(data.content || ""),
+        createdAt: Date.parse(String(data.createdAt || "")),
+        comment:
+          typeof data.comment === "string" ? data.comment : undefined,
+      };
+      if (!message.id) return;
+
+      setMessages((current) =>
+        event.eventType === "message.created"
+          ? current.some((item) => item.id === message.id)
+            ? current
+            : [message, ...current]
+          : current.map((item) => (item.id === message.id ? message : item))
+      );
+      return;
+    }
+
+    if (event.eventType === "message.deleted") {
+      const messageId = String(data.messageId || "");
+      if (messageId) {
+        setMessages((current) =>
+          current.filter((message) => message.id !== messageId)
+        );
+      }
     }
   }, [props.indivisual?.id, props.latestProjectEvent]);
 

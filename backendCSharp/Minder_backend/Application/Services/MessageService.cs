@@ -6,6 +6,9 @@ namespace Application.Services;
 
 public sealed class MessageService(IMessageRepository repository)
 {
+    public Task<Guid?> GetProjectIdAsync(Guid stepId, Guid userId, CancellationToken ct) =>
+        repository.GetProjectIdAsync(stepId, userId, ct);
+
     public async Task<IReadOnlyList<MessageResponse>?> GetAsync(Guid stepId, Guid userId, CancellationToken ct) =>
         (await repository.GetByStepAsync(stepId, userId, ct))?.Select(Map).ToList();
 

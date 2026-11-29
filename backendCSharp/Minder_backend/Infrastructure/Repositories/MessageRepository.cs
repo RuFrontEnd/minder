@@ -7,6 +7,14 @@ namespace Infrastructure.Repositories;
 
 public class MessageRepository(ApplicationDbContext context) : IMessageRepository
 {
+    public Task<Guid?> GetProjectIdAsync(Guid stepId, Guid userId, CancellationToken ct) =>
+        context.Steps
+            .Where(step => step.Id == stepId &&
+                context.Members.Any(member =>
+                    member.UserId == userId && member.ProjectId == step.ProjectId))
+            .Select(step => (Guid?)step.ProjectId)
+            .FirstOrDefaultAsync(ct);
+
     private IQueryable<MessageEntity> Accessible(Guid stepId, Guid userId) =>
         context.Messages.Where(message => message.StepId == stepId &&
             context.Members.Any(member => member.UserId == userId &&
