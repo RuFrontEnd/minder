@@ -871,6 +871,11 @@
   gap: 8px;
 }
 
+.messageItem:hover .messageActions,
+.messageActions:focus-within {
+  opacity: 1;
+}
+
 .messageAvatar {
   display: inline-flex;
   width: 22px;
@@ -901,4 +906,49 @@
 .messageContent time {
   color: #99a5b4;
   font-size: 9px;
+}
+
+.messageEditInput {
+  min-width: 0;
+  border: 1px solid #3478f6;
+  border-radius: 4px;
+  outline: 0;
+  padding: 3px 5px;
+  color: #43546b;
+  font-size: 10px;
+}
+
+.messageActions,
+.messageEditActions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.messageActions {
+  opacity: 0;
+}
+
+.messageAction {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #98a4b3;
+  cursor: pointer;
+}
+
+.messageAction:hover {
+  background: #edf4ff;
+  color: #3478f6;
+}
+
+.messageAction:disabled {
+  color: #b7c1ce;
+  cursor: default;
 }

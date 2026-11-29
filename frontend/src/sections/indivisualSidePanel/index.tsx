@@ -31,7 +31,12 @@ import {
   UserRound,
 } from "lucide-react";
 import { tailwindColors } from "@/variables/colors";
-import { getMessages, createMessage } from "@/apis/message";
+import {
+  getMessages,
+  createMessage,
+  updateMessage,
+  deleteMessage,
+} from "@/apis/message";
 import { getTasks, createTask, updateTask, deleteTask } from "@/apis/task";
 import type { StepCreator } from "@/utils/stepCreator";
 import { getAvatarInitials } from "@/lib/utils";
@@ -126,6 +131,8 @@ export default function IndivisualSidePanel(
   }, [props.currentUserId, props.projectMembers]);
   const [messageText, setMessageText] = useState("");
   const [messages, setMessages] = useState<MessageItem[]>([]);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [editingMessageText, setEditingMessageText] = useState("");
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [taskText, setTaskText] = useState("");
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -293,6 +300,11 @@ export default function IndivisualSidePanel(
         setTasks([]);
       });
   }, [props.indivisual?.id, props.projectId]);
+
+  useEffect(() => {
+    setEditingMessageId(null);
+    setEditingMessageText("");
+  }, [props.indivisual?.id]);
 
   useEffect(() => {
     const event = props.latestProjectEvent;
@@ -515,6 +527,56 @@ export default function IndivisualSidePanel(
       ]);
     } catch (error) {
       console.error("Failed to create step message:", error);
+    }
+  };
+
+  const onStartMessageEditing = (message: MessageItem) => {
+    setEditingMessageId(message.id);
+    setEditingMessageText(message.comment || message.text);
+  };
+
+  const onCancelMessageEditing = () => {
+    setEditingMessageId(null);
+    setEditingMessageText("");
+  };
+
+  const onSaveMessageEditing = async (messageId: string) => {
+    const message = messages.find((item) => item.id === messageId);
+    const text = editingMessageText.trim();
+    if (!message || !props.indivisual || !text) return;
+
+    try {
+      const response = await updateMessage(props.indivisual.id, messageId, {
+        content: message.comment ? message.text : text,
+        comment: message.comment ? text : undefined,
+      });
+      setMessages((current) =>
+        current.map((item) =>
+          item.id === messageId
+            ? {
+                ...item,
+                text: response.data.content,
+                comment: response.data.comment,
+              }
+            : item
+        )
+      );
+      onCancelMessageEditing();
+    } catch (error) {
+      console.error("Failed to edit step message:", error);
+    }
+  };
+
+  const onDeleteMessage = async (messageId: string) => {
+    if (!props.indivisual) return;
+
+    try {
+      await deleteMessage(props.indivisual.id, messageId);
+      setMessages((current) =>
+        current.filter((message) => message.id !== messageId)
+      );
+    } catch (error) {
+      console.error("Failed to delete step message:", error);
     }
   };
 
@@ -1185,13 +1247,78 @@ export default function IndivisualSidePanel(
                       <span className={styles.messageAvatar}>Y</span>
                       <div className={styles.messageContent}>
                         <span>{item.text}</span>
-                        {item.comment && (
+                        {editingMessageId === item.id ? (
+                          <input
+                            className={styles.messageEditInput}
+                            value={editingMessageText}
+                            aria-label="Edit message"
+                            autoFocus
+                            onChange={(event) =>
+                              setEditingMessageText(event.target.value)
+                            }
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.preventDefault();
+                                void onSaveMessageEditing(item.id);
+                              }
+                              if (event.key === "Escape") {
+                                onCancelMessageEditing();
+                              }
+                            }}
+                          />
+                        ) : (
+                          item.comment && (
                           <span className={styles.messageBody}>
                             {item.comment}
                           </span>
+                          )
                         )}
                         <time>{getMessageTimeLabel(item.createdAt)}</time>
                       </div>
+                      {editingMessageId === item.id ? (
+                        <span className={styles.messageEditActions}>
+                          <button
+                            type="button"
+                            className={styles.messageAction}
+                            aria-label="Save message"
+                            title="Save message"
+                            disabled={!editingMessageText.trim()}
+                            onClick={() => void onSaveMessageEditing(item.id)}
+                          >
+                            <Check size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.messageAction}
+                            aria-label="Cancel message edit"
+                            title="Cancel message edit"
+                            onClick={onCancelMessageEditing}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ) : (
+                        <span className={styles.messageActions}>
+                          <button
+                            type="button"
+                            className={styles.messageAction}
+                            aria-label="Edit message"
+                            title="Edit message"
+                            onClick={() => onStartMessageEditing(item)}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.messageAction}
+                            aria-label="Delete message"
+                            title="Delete message"
+                            onClick={() => void onDeleteMessage(item.id)}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>
