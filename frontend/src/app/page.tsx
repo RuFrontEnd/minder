@@ -2040,6 +2040,11 @@ export default function IdPage() {
   const flowInstanceRef = useRef<FlowCanvasInstance | null>(null);
   const [isAuthModalOpen, setIsAccountModalOpen] = useState(false);
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
+  const [isDeleteStepConfirmOpen, setIsDeleteStepConfirmOpen] = useState(false);
+  const [pendingStepDelete, setPendingStepDelete] = useState<{
+    nodeIds: string[];
+    edgeIds: string[];
+  } | null>(null);
   const [space, setSpace] = useState(false);
   const [scale, setScale] = useState(1);
   const [leftMouseBtn, setLeftMouseBtn] = useState(false);
@@ -2691,7 +2696,7 @@ export default function IdPage() {
     }
   };
 
-  const onFlowDelete = (nodeIds: string[], edgeIds: string[]) => {
+  const deleteFlowItems = (nodeIds: string[], edgeIds: string[]) => {
     if (nodeIds.length === 0 && edgeIds.length === 0) return;
     actionRecords.register(CommonTypes.Action.delete);
     const deletedNodeIds = new Set(nodeIds);
@@ -2740,6 +2745,30 @@ export default function IdPage() {
     updateShapes(shapes.filter((shape) => !deletedNodeIds.has(shape.id)));
     actionRecords.finish(CommonTypes.Action.delete);
     scheduleAutoSave();
+  };
+
+  const onFlowDelete = (nodeIds: string[], edgeIds: string[]) => {
+    if (nodeIds.length === 0) {
+      deleteFlowItems(nodeIds, edgeIds);
+      return;
+    }
+
+    setPendingStepDelete({ nodeIds, edgeIds });
+    setIsDeleteStepConfirmOpen(true);
+  };
+
+  const onConfirmDeleteSteps = () => {
+    if (!pendingStepDelete) return;
+
+    deleteFlowItems(pendingStepDelete.nodeIds, pendingStepDelete.edgeIds);
+    setPendingStepDelete(null);
+    setIsDeleteStepConfirmOpen(false);
+  };
+
+  const onCancelDeleteSteps = () => {
+    setPendingStepDelete(null);
+    setIsDeleteStepConfirmOpen(false);
+    updateShapes([...shapes]);
   };
 
   const applyProjectUpdatedEvent = (event: ProjectUpdatedEvent) => {
@@ -3486,20 +3515,18 @@ export default function IdPage() {
     if (!selection) return true;
 
     const selectingMap = selection.getSelectingMap();
+    const nodeIds = shapes
+      .filter((shape) => selectingMap[shape.id])
+      .map((shape) => shape.id);
+    const edgeIds = curves
+      .filter(
+        (curve) =>
+          selectingMap[curve.from.shape.id] ||
+          selectingMap[curve.to.shape.id]
+      )
+      .map((curve) => curve.shape.id);
 
-    curves = curves.filter(
-      (curve) =>
-        !selectingMap[curve.from.shape.id] && !selectingMap[curve.to.shape.id]
-    );
-
-    if (!!indivisual && selectingMap[indivisual?.id]) {
-      setIndivisual(null);
-    }
-
-    shapes = shapes.filter((shape) => !selectingMap[shape.id]);
-    deSelectShape();
-    // save after deletion
-    scheduleAutoSave(300);
+    onFlowDelete(nodeIds, edgeIds);
   };
 
   const onClickSaveButton = async () => {
@@ -4162,6 +4189,20 @@ export default function IdPage() {
         {saveProjectError && (
           <Alert type={AlertTypes.Type.error} text={saveProjectError} />
         )}
+      </Modal>
+
+      <Modal
+        isOpen={isDeleteStepConfirmOpen}
+        onClose={onCancelDeleteSteps}
+        placement="center"
+        title="Delete step?"
+        okText="Delete Step"
+        cancelText="Cancel"
+        showCancelButton
+        onCancel={onCancelDeleteSteps}
+        onOk={onConfirmDeleteSteps}
+      >
+        <p>This action cannot be undone. Are you sure you want to delete this step?</p>
       </Modal>
 
       <UserInfoModal
