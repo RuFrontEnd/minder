@@ -295,6 +295,46 @@ export default function IndivisualSidePanel(
   }, [props.indivisual?.id, props.projectId]);
 
   useEffect(() => {
+    const event = props.latestProjectEvent;
+    const stepId = props.indivisual?.id;
+    if (!event || !stepId || !event.data || typeof event.data !== "object") {
+      return;
+    }
+
+    const data = event.data as Record<string, unknown>;
+    if (String(data.stepId || "") !== stepId) return;
+
+    if (
+      event.eventType === "task.created" ||
+      event.eventType === "task.updated"
+    ) {
+      const task = {
+        id: String(data.id || ""),
+        title: String(data.title || ""),
+        completed: Boolean(data.completed),
+        owner: String(data.ownerId || ""),
+      };
+      if (!task.id) return;
+
+      setTasks((current) =>
+        event.eventType === "task.created"
+          ? current.some((item) => item.id === task.id)
+            ? current
+            : [...current, task]
+          : current.map((item) => (item.id === task.id ? task : item))
+      );
+      return;
+    }
+
+    if (event.eventType === "task.deleted") {
+      const taskId = String(data.taskId || "");
+      if (taskId) {
+        setTasks((current) => current.filter((task) => task.id !== taskId));
+      }
+    }
+  }, [props.indivisual?.id, props.latestProjectEvent]);
+
+  useEffect(() => {
     setEditingTaskId(null);
     setEditingTaskTitle("");
   }, [props.indivisual?.id]);

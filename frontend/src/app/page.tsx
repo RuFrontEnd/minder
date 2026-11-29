@@ -2105,6 +2105,8 @@ export default function IdPage() {
   const [remoteStepPositions, setRemoteStepPositions] = useState<
     Record<string, CommonTypes.Vec>
   >({});
+  const [latestProjectEvent, setLatestProjectEvent] =
+    useState<ProjectUpdatedEvent | null>(null);
   const projectConnectionRef = useRef<HubConnection | null>(null);
   const currentProjectIdRef = useRef(currentProjectId);
   currentProjectIdRef.current = currentProjectId;
@@ -3998,6 +4000,9 @@ export default function IdPage() {
     });
     connection.on("projectUpdated", (event: ProjectUpdatedEvent) => {
       if (event.projectId !== currentProjectId || isDisposed) return;
+      if (event.updatedBy !== currentUserId) {
+        setLatestProjectEvent(event);
+      }
 
       if (
         (event.eventType === "step.created" ||
@@ -4094,6 +4099,7 @@ export default function IdPage() {
       setProjectMembers([]);
       setRemoteCursors({});
       setRemoteStepPositions({});
+      setLatestProjectEvent(null);
       projectConnectionRef.current = null;
       connection.off("projectUpdated");
       connection.off("stepPositionPreview");
@@ -4243,6 +4249,7 @@ export default function IdPage() {
         setIsIndivisualSidePanelOpen={setIsIndivisualSidePanelOpen}
         indivisual={indivisual}
         setIndivisual={setIndivisual}
+        latestProjectEvent={latestProjectEvent}
         createImportDatas={createImportDatas}
         setCreateImportDatas={setCreateImportDatas}
         addImportDatas={addImportDatas}

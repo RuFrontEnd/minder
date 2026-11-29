@@ -7,6 +7,14 @@ namespace Infrastructure.Repositories;
 
 public class TaskRepository(ApplicationDbContext context) : ITaskRepository
 {
+    public Task<Guid?> GetProjectIdAsync(Guid stepId, Guid userId, CancellationToken ct) =>
+        context.Steps
+            .Where(step => step.Id == stepId &&
+                context.Members.Any(member =>
+                    member.UserId == userId && member.ProjectId == step.ProjectId))
+            .Select(step => (Guid?)step.ProjectId)
+            .FirstOrDefaultAsync(ct);
+
     private IQueryable<TaskEntity> Accessible(Guid stepId, Guid userId) =>
         context.Tasks.Where(task => task.StepId == stepId &&
             context.Members.Any(member => member.UserId == userId &&

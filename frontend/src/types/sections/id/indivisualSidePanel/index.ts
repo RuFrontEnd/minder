@@ -8,7 +8,7 @@ import * as SelectTypes from "@/types/components/input";
 import * as CommonTypes from "@/types/common";
 import * as PageIdTypes from "@/types/app/pageId";
 import * as StepApiTypes from "@/types/apis/step";
-import type { ProjectUser } from "@/apis/realtime";
+import type { ProjectUpdatedEvent, ProjectUser } from "@/apis/realtime";
 
 type CreateDatas = {
   val: null | string;
@@ -43,6 +43,7 @@ type Props = {
   >;
   indivisual: PageIdTypes.Indivisual;
   setIndivisual: Dispatch<SetStateAction<Props["indivisual"]>>;
+  latestProjectEvent: ProjectUpdatedEvent | null;
   createImportDatas: CreateDatas;
   setCreateImportDatas: Dispatch<SetStateAction<CreateDatas>>;
   addImportDatas: AddDatas;
