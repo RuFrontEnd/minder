@@ -29,3 +29,6 @@ export const updateTask = (
   taskId: string,
   payload: UpdateTaskRequest
 ) => axios.put<Task>(`/steps/${stepId}/tasks/${taskId}`, payload);
+
+export const deleteTask = (stepId: string, taskId: string) =>
+  axios.delete<void>(`/steps/${stepId}/tasks/${taskId}`);

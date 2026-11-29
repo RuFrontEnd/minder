@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { tailwindColors } from "@/variables/colors";
 import { getMessages, createMessage } from "@/apis/message";
-import { getTasks, createTask, updateTask } from "@/apis/task";
+import { getTasks, createTask, updateTask, deleteTask } from "@/apis/task";
 import type { StepCreator } from "@/utils/stepCreator";
 import { getAvatarInitials } from "@/lib/utils";
 import styles from "./index.module.css";
@@ -353,6 +353,17 @@ export default function IndivisualSidePanel(
       );
     } catch (error) {
       console.error("Failed to update task owner:", error);
+    }
+  };
+
+  const onDeleteTask = async (taskId: string) => {
+    if (!props.indivisual) return;
+
+    try {
+      await deleteTask(props.indivisual.id, taskId);
+      setTasks((current) => current.filter((task) => task.id !== taskId));
+    } catch (error) {
+      console.error("Failed to delete task:", error);
     }
   };
 
@@ -920,6 +931,15 @@ export default function IndivisualSidePanel(
                         >
                           {task.title}
                         </span>
+                        <button
+                          type="button"
+                          className={styles.removeTask}
+                          aria-label={`Delete ${task.title}`}
+                          title={`Delete ${task.title}`}
+                          onClick={() => void onDeleteTask(task.id)}
+                        >
+                          <Trash2 size={13} />
+                        </button>
                       </li>
                     );
                   })}
