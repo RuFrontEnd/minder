@@ -2455,6 +2455,8 @@ export default function IdPage() {
       currentUserId || undefined;
     (step as CommonTypes.Step & { owner?: string; asignee?: string }).asignee =
       currentUserId || undefined;
+    (step as CommonTypes.Step & { creatorId?: string }).creatorId =
+      response.data.creatorId;
     recordStepCreator(step.id);
     checkSteps();
 
@@ -2804,6 +2806,8 @@ export default function IdPage() {
           String(data.ownerId || "");
         (remoteStep as CommonTypes.Step & { owner?: string; asignee?: string }).asignee =
           String(data.ownerId || "");
+        (remoteStep as CommonTypes.Step & { creatorId?: string }).creatorId =
+          String(data.creatorId || "");
         updateShapes([...shapes, remoteStep]);
         return;
       }
@@ -2820,6 +2824,8 @@ export default function IdPage() {
         String(data.ownerId || "");
       (updatedStep as CommonTypes.Step & { owner?: string; asignee?: string }).asignee =
         String(data.ownerId || "");
+      (updatedStep as CommonTypes.Step & { creatorId?: string }).creatorId =
+        String(data.creatorId || "");
       updatedStep.w = Number(data.width);
       updatedStep.h = Number(data.height);
       updateShapes(
@@ -3771,6 +3777,8 @@ export default function IdPage() {
           currentUserId || undefined;
         (step as CommonTypes.Step & { owner?: string; asignee?: string }).asignee =
           currentUserId || undefined;
+        (step as CommonTypes.Step & { creatorId?: string }).creatorId =
+          response.data.creatorId;
         recordStepCreator(step.id);
       }
 
@@ -3879,6 +3887,8 @@ export default function IdPage() {
         loadedStep.ac = step.ac;
         (loadedStep as CommonTypes.Step & { owner?: string }).owner =
           step.ownerId;
+        (loadedStep as CommonTypes.Step & { creatorId?: string }).creatorId =
+          step.creatorId;
         return loadedStep;
       });
       const loadedStepMap = new Map(loadedSteps.map((step) => [step.id, step]));

@@ -116,8 +116,11 @@ export default function IndivisualSidePanel(
   const [stepDetailsSaveError, setStepDetailsSaveError] = useState("");
   const [asigneeValues, setAsigneeValues] = useState<string[]>([]);
   const creator = useMemo<StepCreator | null>(() => {
+    const creatorId = (
+      props.indivisual as (CommonTypes.Step & { creatorId?: string }) | null
+    )?.creatorId;
     const member = props.projectMembers.find(
-      (projectMember) => projectMember.userId === props.currentUserId
+      (projectMember) => projectMember.userId === creatorId
     );
     if (!member) return null;
 
@@ -128,7 +131,7 @@ export default function IndivisualSidePanel(
       avatarColor: member.avatarColor,
       avatarBackgroundColor: member.avatarBackgroundColor,
     };
-  }, [props.currentUserId, props.projectMembers]);
+  }, [props.indivisual, props.projectMembers]);
   const [messageText, setMessageText] = useState("");
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
