@@ -71,6 +71,20 @@ const statusIds: Record<CommonTypes.StepStatus, string> = {
   Done: "a4f6c6d2-8d0d-4c8f-9f7b-8cf9b9f1f003",
 };
 
+const parseStepStatus = (value: unknown): CommonTypes.StepStatus | null => {
+  if (typeof value !== "string") return null;
+  switch (value.toLowerCase().replace(/\s+/g, "")) {
+    case "todo":
+      return "Todo";
+    case "inprogress":
+      return "In Progress";
+    case "done":
+      return "Done";
+    default:
+      return null;
+  }
+};
+
 const isBrowser = typeof window !== "undefined";
 const isShapeApiEnabled = false;
 
@@ -2092,6 +2106,9 @@ export default function IdPage() {
     Record<string, CommonTypes.Vec>
   >({});
   const projectConnectionRef = useRef<HubConnection | null>(null);
+  const currentProjectIdRef = useRef(currentProjectId);
+  currentProjectIdRef.current = currentProjectId;
+  const stepStatusEventVersionsRef = useRef(new Map<string, number>());
   const localCursorRef = useRef<CommonTypes.Vec | null>(null);
   const cursorSendTimeoutRef = useRef<number | null>(null);
   const pendingCursorRef = useRef<CommonTypes.Vec | null>(null);
@@ -2194,14 +2211,27 @@ export default function IdPage() {
   ) => {
     if (!currentProjectId || !statusIds[status]) return;
 
+    const eventVersion = stepStatusEventVersionsRef.current.get(shapeId) || 0;
     try {
-      await updateStepDetails(currentProjectId, shapeId, {
+      const response = await updateStepDetails(currentProjectId, shapeId, {
         statusId: statusIds[status],
       });
-      setStepStatuses((currentStatuses) => ({
-        ...currentStatuses,
-        [shapeId]: status,
-      }));
+      const savedStatus = parseStepStatus(response.data.status);
+      if (!savedStatus) {
+        console.error(
+          "Invalid step status in update response:",
+          response.data.status
+        );
+      } else if (
+        currentProjectIdRef.current === currentProjectId &&
+        (stepStatusEventVersionsRef.current.get(shapeId) || 0) === eventVersion
+      ) {
+        stepStatusEventVersionsRef.current.set(shapeId, eventVersion + 1);
+        setStepStatuses((currentStatuses) => ({
+          ...currentStatuses,
+          [shapeId]: savedStatus,
+        }));
+      }
     } catch (error) {
       console.error("Failed to save step status:", error);
     }
@@ -3851,16 +3881,10 @@ export default function IdPage() {
       setConsoles([]);
       setStepStatuses(
         Object.fromEntries(
-          stepsResponse.data.map((step) => {
-            const status = step.status.toLowerCase().replace(/\s+/g, "");
-            const stepStatus: CommonTypes.StepStatus =
-              status === "done"
-                ? "Done"
-                : status === "inprogress"
-                  ? "In Progress"
-                  : "Todo";
-            return [step.id, stepStatus];
-          })
+          stepsResponse.data.map((step) => [
+            step.id,
+            parseStepStatus(step.status) || "Todo",
+          ])
         )
       );
       checkSteps();
@@ -3962,24 +3986,66 @@ export default function IdPage() {
       }
     });
     connection.on("projectUpdated", (event: ProjectUpdatedEvent) => {
+      if (event.projectId !== currentProjectId || isDisposed) return;
+
       if (
-        event.projectId !== currentProjectId ||
-        event.updatedBy === currentUserId
+        (event.eventType === "step.created" ||
+          event.eventType === "step.updated") &&
+        event.data &&
+        typeof event.data === "object"
       ) {
-        return;
+        const data = event.data as Record<string, unknown>;
+        const status = parseStepStatus(data.status);
+        if (typeof data.id === "string" && validateUuid(data.id) && status) {
+          const stepId = data.id;
+          stepStatusEventVersionsRef.current.set(
+            stepId,
+            (stepStatusEventVersionsRef.current.get(stepId) || 0) + 1
+          );
+          setStepStatuses((currentStatuses) => ({
+            ...currentStatuses,
+            [stepId]: status,
+          }));
+        }
       }
 
-      applyProjectUpdatedEvent(event);
+      if (event.updatedBy !== currentUserId) {
+        applyProjectUpdatedEvent(event);
+      }
     });
     connection.on("stepPositionPreview", (preview: StepPositionPreview) => {
       applyStepPositionPreview(preview);
     });
 
+    const joinProject = async () => {
+      await connection.invoke("JoinProject", currentProjectId);
+      if (isDisposed) return;
+
+      const eventVersions = new Map(stepStatusEventVersionsRef.current);
+      const response = await getSteps(currentProjectId);
+      if (isDisposed || currentProjectIdRef.current !== currentProjectId) return;
+
+      setStepStatuses((currentStatuses) => {
+        const nextStatuses = { ...currentStatuses };
+        response.data.forEach((step) => {
+          const status = parseStepStatus(step.status);
+          if (
+            status &&
+            (stepStatusEventVersionsRef.current.get(step.id) || 0) ===
+              (eventVersions.get(step.id) || 0)
+          ) {
+            nextStatuses[step.id] = status;
+          }
+        });
+        return nextStatuses;
+      });
+    };
+
     const connect = async () => {
       try {
         await connection.start();
         if (!isDisposed) {
-          await connection.invoke("JoinProject", currentProjectId);
+          await joinProject();
         }
       } catch (error) {
         if (!isDisposed) {
@@ -3989,8 +4055,13 @@ export default function IdPage() {
     };
 
     connection.onreconnected(async () => {
-      if (!isDisposed) {
-        await connection.invoke("JoinProject", currentProjectId);
+      if (isDisposed) return;
+      try {
+        await joinProject();
+      } catch (error) {
+        if (!isDisposed) {
+          console.error("Failed to rejoin project updates:", error);
+        }
       }
     });
     void connect();
