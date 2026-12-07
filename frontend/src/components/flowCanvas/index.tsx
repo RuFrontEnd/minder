@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -182,6 +182,7 @@ export default function FlowCanvas({
     [shapes, selectedShapeId, stepStatuses]
   );
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(initialNodes);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const reactFlowInstanceRef = useRef<ReactFlowInstance<FlowNode, Edge> | null>(
     null
   );
@@ -228,12 +229,23 @@ export default function FlowCanvas({
             targetHandle: curve.to.d,
             type: "smoothstep",
             animated: false,
-            style: { stroke: "#9db4d3", strokeWidth: 2 },
-            markerEnd: { type: "arrowclosed", color: "#9db4d3", width: 16, height: 16 },
+            selected: curve.shape.id === selectedEdgeId,
+            style: {
+              stroke:
+                curve.shape.id === selectedEdgeId ? "#facc15" : "#9db4d3",
+              strokeWidth: curve.shape.id === selectedEdgeId ? 3 : 2,
+            },
+            markerEnd: {
+              type: "arrowclosed",
+              color:
+                curve.shape.id === selectedEdgeId ? "#facc15" : "#9db4d3",
+              width: 16,
+              height: 16,
+            },
           },
         ];
       }),
-    [curves, shapes]
+    [curves, selectedEdgeId, shapes]
   );
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(flowEdges);
 
@@ -242,8 +254,16 @@ export default function FlowCanvas({
   }, [flowEdges, setEdges]);
 
   const handleNodeClick = useCallback(
-    (_event: React.MouseEvent, node: FlowNode) => onSelectShape(node.id),
+    (_event: React.MouseEvent, node: FlowNode) => {
+      setSelectedEdgeId(null);
+      onSelectShape(node.id);
+    },
     [onSelectShape]
+  );
+
+  const handleEdgeClick = useCallback(
+    (_event: React.MouseEvent, edge: Edge) => setSelectedEdgeId(edge.id),
+    []
   );
 
   const handleNodeDoubleClick = useCallback(
@@ -313,6 +333,8 @@ export default function FlowCanvas({
         elementsSelectable={!isConnectMode}
         onNodeClick={handleNodeClick}
         onNodeDoubleClick={handleNodeDoubleClick}
+        onEdgeClick={handleEdgeClick}
+        onPaneClick={() => setSelectedEdgeId(null)}
         onNodeDragStart={handleNodeDragStart}
         onNodeDrag={handleNodeDrag}
         onNodeDragStop={handleNodeDragStop}
