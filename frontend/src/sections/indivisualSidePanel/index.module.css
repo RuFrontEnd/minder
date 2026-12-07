@@ -555,7 +555,13 @@
   font-size: 9px;
 }
 
-.removeAttachment {
+.attachmentError {
+  color: #d14343;
+  font-size: 9px;
+}
+
+.removeAttachment,
+.downloadAttachment {
   display: inline-flex;
   width: 22px;
   height: 22px;
@@ -566,6 +572,27 @@
   border-radius: 4px;
   background: transparent;
   color: #98a4b3;
+  cursor: pointer;
+}
+
+.downloadAttachment:hover:not(:disabled) {
+  background: #f2f6fb;
+  color: #2877ed;
+}
+
+.downloadAttachment:disabled,
+.removeAttachment:disabled {
+  cursor: wait;
+  opacity: 0.5;
+}
+
+.retryAttachment {
+  flex: 0 0 auto;
+  border: 0;
+  padding: 2px 4px;
+  background: transparent;
+  color: #2877ed;
+  font-size: 9px;
   cursor: pointer;
 }
 

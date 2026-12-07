@@ -31,6 +31,16 @@ Content-Type: application/json
 
 @projectId = 00000000-0000-0000-0000-000000000000
 @stepId = 00000000-0000-0000-0000-000000000000
+@attachmentId = 00000000-0000-0000-0000-000000000000
+
+### Get a fresh download URL for a ready attachment owned by the current user
+GET {{Minder_backend_HostAddress}}/api/attachments/{{attachmentId}}/download-url
+Accept: application/json
+Cookie: X-Access-Token={{accessToken}}
+
+### Delete a ready attachment and its S3 object
+DELETE {{Minder_backend_HostAddress}}/api/attachments/{{attachmentId}}
+Cookie: X-Access-Token={{accessToken}}
 
 ### Get all steps in a project (requires the authenticated X-Access-Token cookie)
 GET {{Minder_backend_HostAddress}}/api/Project/{{projectId}}/steps
@@ -56,6 +66,10 @@ Cookie: X-Access-Token={{accessToken}}
 ### Get a step returned by the create request
 GET {{Minder_backend_HostAddress}}/api/Project/{{projectId}}/steps/{{stepId}}
 Accept: application/json
+Cookie: X-Access-Token={{accessToken}}
+
+### Delete a step; associated S3 files are cleaned up asynchronously
+DELETE {{Minder_backend_HostAddress}}/api/Project/{{projectId}}/steps/{{stepId}}
 Cookie: X-Access-Token={{accessToken}}
 
 ###

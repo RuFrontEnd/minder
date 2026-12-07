@@ -21,6 +21,9 @@ namespace Infrastructure.Persistence
         public DbSet<StepDependencyEntity> StepDependencies => Set<StepDependencyEntity>();
         public DbSet<TaskEntity> Tasks => Set<TaskEntity>();
         public DbSet<MessageEntity> Messages => Set<MessageEntity>();
+        public DbSet<AttachmentEntity> Attachments => Set<AttachmentEntity>();
+        public DbSet<UploadSessionEntity> UploadSessions => Set<UploadSessionEntity>();
+        public DbSet<AttachmentCleanupJob> AttachmentCleanupJobs => Set<AttachmentCleanupJob>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -353,6 +356,59 @@ namespace Infrastructure.Persistence
                     .WithMany()
                     .HasForeignKey(e => e.MemberId)
                     .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<AttachmentEntity>(entity =>
+            {
+                entity.ToTable("attachments");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+                entity.Property(e => e.OwnerId).HasColumnName("owner_id");
+                entity.Property(e => e.StepId).HasColumnName("step_id");
+                entity.Property(e => e.FileName).HasColumnName("file_name").IsRequired();
+                entity.Property(e => e.ContentType).HasColumnName("content_type").IsRequired();
+                entity.Property(e => e.FileSize).HasColumnName("file_size").IsRequired();
+                entity.Property(e => e.ContentHash).HasColumnName("content_hash").IsRequired();
+                entity.Property(e => e.StorageKey).HasColumnName("storage_key").IsRequired();
+                entity.Property(e => e.Status).HasColumnName("status").IsRequired();
+                entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone").HasDefaultValueSql("CURRENT_TIMESTAMP");
+                entity.HasOne<UserEntity>().WithMany().HasForeignKey(e => e.OwnerId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne<StepEntity>().WithMany().HasForeignKey(e => e.StepId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasIndex(e => e.StorageKey).IsUnique();
+                entity.HasIndex(e => e.StepId);
+            });
+
+            modelBuilder.Entity<UploadSessionEntity>(entity =>
+            {
+                entity.ToTable("upload_sessions");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+                entity.Property(e => e.AttachmentId).HasColumnName("attachment_id");
+                entity.Property(e => e.StorageUploadId).HasColumnName("storage_upload_id").IsRequired();
+                entity.Property(e => e.StorageKey).HasColumnName("storage_key").IsRequired();
+                entity.Property(e => e.ContentHash).HasColumnName("content_hash").IsRequired();
+                entity.Property(e => e.TotalSize).HasColumnName("total_size").IsRequired();
+                entity.Property(e => e.ChunkSize).HasColumnName("chunk_size").IsRequired();
+                entity.Property(e => e.TotalChunks).HasColumnName("total_chunks").IsRequired();
+                entity.Property(e => e.Status).HasColumnName("status").IsRequired();
+                entity.Property(e => e.ExpiresAt).HasColumnName("expires_at").HasColumnType("timestamp with time zone");
+                entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone").HasDefaultValueSql("CURRENT_TIMESTAMP");
+                entity.HasOne<AttachmentEntity>().WithMany().HasForeignKey(e => e.AttachmentId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasIndex(e => e.StorageUploadId).IsUnique();
+                entity.HasIndex(e => new { e.Status, e.ExpiresAt });
+            });
+
+            modelBuilder.Entity<AttachmentCleanupJob>(entity =>
+            {
+                entity.ToTable("attachment_cleanup_jobs");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).HasColumnName("id");
+                entity.Property(e => e.AttachmentId).HasColumnName("attachment_id");
+                entity.Property(e => e.StorageKey).HasColumnName("storage_key").IsRequired();
+                entity.Property(e => e.UploadIds).HasColumnName("upload_ids").IsRequired();
+                entity.Property(e => e.NextAttemptAt).HasColumnName("next_attempt_at");
+                entity.Property(e => e.Attempts).HasColumnName("attempts");
+                entity.HasIndex(e => e.NextAttemptAt);
             });
         }
     }

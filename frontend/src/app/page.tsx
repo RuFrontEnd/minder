@@ -2041,6 +2041,7 @@ export default function IdPage() {
   const [isAuthModalOpen, setIsAccountModalOpen] = useState(false);
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
   const [isDeleteStepConfirmOpen, setIsDeleteStepConfirmOpen] = useState(false);
+  const [stepDeleteError, setStepDeleteError] = useState("");
   const [pendingStepDelete, setPendingStepDelete] = useState<{
     nodeIds: string[];
     edgeIds: string[];
@@ -2713,9 +2714,10 @@ export default function IdPage() {
       deletedNodeIds.forEach((stepId) => {
         if (!validateUuid(stepId)) return;
 
-        void deleteStep(currentProjectId, stepId).catch((error) =>
-          console.error("Failed to delete step:", error)
-        );
+        void deleteStep(currentProjectId, stepId).catch((error) => {
+          console.error("Failed to delete step:", error);
+          setStepDeleteError("Could not confirm deletion on the server. Reload the project to see its current state.");
+        });
       });
 
       deletedCurves.forEach((curve) => {
@@ -4213,7 +4215,18 @@ export default function IdPage() {
         onCancel={onCancelDeleteSteps}
         onOk={onConfirmDeleteSteps}
       >
-        <p>This action cannot be undone. Are you sure you want to delete this step?</p>
+        <p>This action cannot be undone. The step and its attachments will be deleted.</p>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(stepDeleteError)}
+        onClose={() => setStepDeleteError("")}
+        onCancel={() => setStepDeleteError("")}
+        placement="center"
+        title="Step deletion failed"
+        footer={false}
+      >
+        <Alert type={AlertTypes.Type.error} text={stepDeleteError} />
       </Modal>
 
       <UserInfoModal

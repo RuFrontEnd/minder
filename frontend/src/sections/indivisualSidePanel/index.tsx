@@ -6,6 +6,7 @@ import React, {
   useState,
   ChangeEventHandler,
 } from "react";
+import axios from "axios";
 import SidePanel from "@/components/sidePanel";
 import CloseButton from "@/components/closeButton";
 import Modal from "@/components/modal";
@@ -22,6 +23,7 @@ import {
   Check,
   ChevronDown,
   Circle,
+  Download,
   FileText,
   Paperclip,
   Pencil,
@@ -38,6 +40,11 @@ import {
   deleteMessage,
 } from "@/apis/message";
 import { getTasks, createTask, updateTask, deleteTask } from "@/apis/task";
+import { cancelUpload, createUploadSession, deleteAttachment, getAttachmentDownloadUrl, getAttachments } from "@/apis/attachment";
+import { getFileMetadata } from "@/utils/file";
+import { getUploadSession, listUploadSessions, removeUploadSession, saveUploadSession } from "@/utils/uploadSession";
+import { resumeUpload } from "@/utils/uploadSession/upload";
+import type * as AttachmentApiTypes from "@/types/apis/attachment";
 import type { StepCreator } from "@/utils/stepCreator";
 import { getAvatarInitials } from "@/lib/utils";
 import styles from "./index.module.css";
@@ -86,8 +93,18 @@ type TaskItem = {
 
 type AttachmentItem = {
   id: string;
-  file: File;
+  file?: File;
+  fileName: string;
+  fileSize: number;
+  contentType: string;
   previewUrl?: string;
+  uploadId?: string;
+  serverAttachmentId?: string;
+  uploadStatus: "uploading" | "completed" | "failed";
+  uploadProgress?: number;
+  uploadError?: string;
+  isDownloading?: boolean;
+  downloadError?: string;
 };
 
 const formatFileSize = (size: number) => {
@@ -145,18 +162,67 @@ export default function IndivisualSidePanel(
   >({});
   const [previewedAttachment, setPreviewedAttachment] =
     useState<AttachmentItem | null>(null);
+  const [attachmentToDelete, setAttachmentToDelete] = useState<{
+    stepId: string;
+    attachment: AttachmentItem;
+  } | null>(null);
+  const [isDeletingAttachment, setIsDeletingAttachment] = useState(false);
+  const [attachmentDeleteError, setAttachmentDeleteError] = useState("");
   const attachmentInputRef = useRef<HTMLInputElement>(null);
   const attachmentPreviewUrlsRef = useRef(new Set<string>());
+  const attachmentDownloadFramesRef = useRef(new Set<HTMLIFrameElement>());
+  const restoredUploadIdsRef = useRef(new Set<string>());
+  const attachmentVersionsRef = useRef<Record<string, number>>({});
+  const isMountedRef = useRef(true);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const stepId = props.indivisual?.id;
+    if (!stepId) return;
+
+    let cancelled = false;
+    const version = attachmentVersionsRef.current[stepId] || 0;
+    void getAttachments(stepId)
+      .then(({ data }) => {
+        if (cancelled || (attachmentVersionsRef.current[stepId] || 0) !== version) return;
+        setAttachmentsByStep((current) => ({
+          ...current,
+          [stepId]: [
+            ...(current[stepId] || []).filter(
+              (attachment) => attachment.uploadStatus !== "completed"
+            ),
+            ...data.map((attachment: AttachmentApiTypes.AttachmentResponse) => ({
+              ...attachment,
+              serverAttachmentId: attachment.id,
+              previewUrl: attachment.contentType.startsWith("image/")
+                ? attachment.downloadUrl
+                : undefined,
+              uploadStatus: "completed" as const,
+              uploadProgress: 100,
+            })),
+          ],
+        }));
+      })
+      .catch((error) => {
+        console.error("Failed to load attachments:", error);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [props.indivisual?.id]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
       attachmentPreviewUrlsRef.current.forEach((url) =>
         URL.revokeObjectURL(url)
       );
       attachmentPreviewUrlsRef.current.clear();
-    },
-    []
-  );
+      attachmentDownloadFramesRef.current.forEach((frame) => frame.remove());
+      attachmentDownloadFramesRef.current.clear();
+    };
+  }, []);
 
   const dependencies = useMemo(
     () =>
@@ -495,6 +561,120 @@ export default function IndivisualSidePanel(
     }
   };
 
+  const updateAttachment = (
+    stepId: string,
+    attachmentId: string,
+    update: Partial<AttachmentItem>
+  ) => {
+    setAttachmentsByStep((current) => ({
+      ...current,
+      [stepId]: (current[stepId] || []).map((attachment) =>
+        attachment.id === attachmentId ? { ...attachment, ...update } : attachment
+      ),
+    }));
+  };
+
+  const uploadAttachment = async (
+    stepId: string,
+    attachment: AttachmentItem
+  ) => {
+    try {
+      let uploadId = attachment.uploadId;
+      if (!uploadId) {
+        if (!attachment.file) throw new Error("The original file is unavailable.");
+        const metadata = await getFileMetadata(attachment.file);
+        const { data: session } = await createUploadSession({
+          ...metadata,
+          stepId,
+        });
+        uploadId = session.uploadId;
+        const cached = await getUploadSession(uploadId);
+        if (cached) {
+          await saveUploadSession({ ...cached, stepId, file: attachment.file });
+        }
+        updateAttachment(stepId, attachment.id, {
+          uploadId,
+          serverAttachmentId: session.attachmentId,
+        });
+      }
+
+      if (!attachment.file) throw new Error("The original file is unavailable.");
+      await resumeUpload(attachment.file, uploadId, {
+        onProgress: (uploadedParts, totalParts) => {
+          updateAttachment(stepId, attachment.id, {
+            uploadProgress: totalParts ? (uploadedParts / totalParts) * 100 : 0,
+          });
+        },
+      });
+      updateAttachment(stepId, attachment.id, {
+        uploadStatus: "completed",
+        uploadProgress: 100,
+        uploadError: undefined,
+      });
+    } catch (error) {
+      updateAttachment(stepId, attachment.id, {
+        uploadStatus: "failed",
+        uploadError:
+          error instanceof Error ? error.message : "Upload failed.",
+      });
+    }
+  };
+
+  useEffect(() => {
+    const stepId = props.indivisual?.id;
+    if (!stepId) return;
+
+    let cancelled = false;
+    void listUploadSessions()
+      .then((sessions) => {
+        if (cancelled) return;
+        const pending = sessions.filter(
+          (session) => session.stepId === stepId && session.file
+        );
+        pending.forEach((session) => {
+          if (restoredUploadIdsRef.current.has(session.uploadId)) return;
+          restoredUploadIdsRef.current.add(session.uploadId);
+          const localId = `upload-${session.uploadId}`;
+          const previewUrl = session.file?.type.startsWith("image/")
+            ? URL.createObjectURL(session.file)
+            : undefined;
+          if (previewUrl) attachmentPreviewUrlsRef.current.add(previewUrl);
+          const progress = session.totalChunks
+            ? (session.uploadedParts.length / session.totalChunks) * 100
+            : 0;
+          const attachment: AttachmentItem = {
+            id: localId,
+            file: session.file,
+            fileName: session.fileName,
+            fileSize: session.fileSize,
+            contentType: session.contentType,
+            previewUrl,
+            uploadId: session.uploadId,
+            serverAttachmentId: session.attachmentId,
+            uploadStatus: "uploading",
+            uploadProgress: progress,
+          };
+          setAttachmentsByStep((current) => ({
+            ...current,
+            [stepId]: [
+              ...(current[stepId] || []).filter(
+                (item) => item.uploadId !== session.uploadId
+              ),
+              attachment,
+            ],
+          }));
+          void uploadAttachment(stepId, attachment);
+        });
+      })
+      .catch((error) => {
+        console.error("Failed to restore upload sessions:", error);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [props.indivisual?.id]);
+
   const onChangeAttachments: ChangeEventHandler<HTMLInputElement> = (event) => {
     const stepId = props.indivisual?.id;
     const files = Array.from(event.currentTarget.files || []);
@@ -502,7 +682,14 @@ export default function IndivisualSidePanel(
 
     const newAttachments = files.map((file): AttachmentItem => {
       if (!file.type.startsWith("image/")) {
-        return { id: `${Date.now()}-${Math.random()}`, file };
+        return {
+          id: `${Date.now()}-${Math.random()}`,
+          file,
+          fileName: file.name,
+          fileSize: file.size,
+          contentType: file.type,
+          uploadStatus: "uploading",
+        };
       }
 
       const previewUrl = URL.createObjectURL(file);
@@ -510,7 +697,11 @@ export default function IndivisualSidePanel(
       return {
         id: `${Date.now()}-${Math.random()}`,
         file,
+        fileName: file.name,
+        fileSize: file.size,
+        contentType: file.type,
         previewUrl,
+        uploadStatus: "uploading",
       };
     });
 
@@ -518,31 +709,117 @@ export default function IndivisualSidePanel(
       ...current,
       [stepId]: [...(current[stepId] || []), ...newAttachments],
     }));
+    newAttachments.forEach((attachment) => {
+      void uploadAttachment(stepId, attachment);
+    });
     event.currentTarget.value = "";
   };
 
-  const onRemoveAttachment = (attachmentId: string) => {
+  const onRetryAttachment = (attachment: AttachmentItem) => {
     const stepId = props.indivisual?.id;
     if (!stepId) return;
 
-    if (previewedAttachment?.id === attachmentId) {
-      setPreviewedAttachment(null);
+    updateAttachment(stepId, attachment.id, {
+      uploadStatus: "uploading",
+      uploadError: undefined,
+    });
+    void uploadAttachment(stepId, attachment);
+  };
+
+  const onDownloadAttachment = async (attachment: AttachmentItem) => {
+    const stepId = props.indivisual?.id;
+    if (!stepId) return;
+
+    if (!attachment.serverAttachmentId) {
+      updateAttachment(stepId, attachment.id, {
+        downloadError: "The uploaded attachment ID is unavailable.",
+      });
+      return;
     }
 
-    const removedAttachment = (attachmentsByStep[stepId] || []).find(
-      (attachment) => attachment.id === attachmentId
-    );
-    if (removedAttachment?.previewUrl) {
-      URL.revokeObjectURL(removedAttachment.previewUrl);
-      attachmentPreviewUrlsRef.current.delete(removedAttachment.previewUrl);
-    }
+    updateAttachment(stepId, attachment.id, {
+      isDownloading: true,
+      downloadError: undefined,
+    });
+    try {
+      const { data } = await getAttachmentDownloadUrl(attachment.serverAttachmentId);
+      if (!isMountedRef.current) return;
 
-    setAttachmentsByStep((current) => ({
-      ...current,
-      [stepId]: (current[stepId] || []).filter(
-        (attachment) => attachment.id !== attachmentId
-      ),
-    }));
+      const frame = document.createElement("iframe");
+      frame.hidden = true;
+      frame.title = `Download ${attachment.fileName}`;
+      // A file download does not navigate the frame; a loaded page indicates an error.
+      frame.onload = () => {
+        attachmentDownloadFramesRef.current.delete(frame);
+        frame.remove();
+        updateAttachment(stepId, attachment.id, {
+          downloadError: "Download failed. Please try again.",
+        });
+      };
+      frame.src = data.url;
+      attachmentDownloadFramesRef.current.add(frame);
+      document.body.appendChild(frame);
+    } catch (error) {
+      console.error("Failed to download attachment:", error);
+      updateAttachment(stepId, attachment.id, {
+        downloadError: "Download failed. Please try again.",
+      });
+    } finally {
+      updateAttachment(stepId, attachment.id, { isDownloading: false });
+    }
+  };
+
+  const onRemoveAttachment = (attachment: AttachmentItem) => {
+    const stepId = props.indivisual?.id;
+    if (!stepId) return;
+    setAttachmentDeleteError("");
+    setAttachmentToDelete({ stepId, attachment });
+  };
+
+  const onConfirmRemoveAttachment = async () => {
+    if (!attachmentToDelete || isDeletingAttachment) return;
+    const { stepId, attachment } = attachmentToDelete;
+    setIsDeletingAttachment(true);
+    setAttachmentDeleteError("");
+    try {
+      if (attachment.uploadStatus === "completed") {
+        if (!attachment.serverAttachmentId) {
+          throw new Error("The uploaded attachment ID is unavailable.");
+        }
+        await deleteAttachment(attachment.serverAttachmentId);
+      } else if (attachment.uploadId) {
+        try {
+          await cancelUpload(attachment.uploadId);
+        } catch (error) {
+          if (!axios.isAxiosError(error) || error.response?.status !== 404 ||
+              !attachment.serverAttachmentId) throw error;
+          const { data } = await getAttachments(stepId);
+          if (!data.some((item) => item.id === attachment.serverAttachmentId)) throw error;
+          await deleteAttachment(attachment.serverAttachmentId);
+        }
+        await removeUploadSession(attachment.uploadId);
+      }
+
+      attachmentVersionsRef.current[stepId] =
+        (attachmentVersionsRef.current[stepId] || 0) + 1;
+      if (previewedAttachment?.id === attachment.id) {
+        setPreviewedAttachment(null);
+      }
+      if (attachment.previewUrl && attachmentPreviewUrlsRef.current.has(attachment.previewUrl)) {
+        URL.revokeObjectURL(attachment.previewUrl);
+        attachmentPreviewUrlsRef.current.delete(attachment.previewUrl);
+      }
+      setAttachmentsByStep((current) => ({
+        ...current,
+        [stepId]: (current[stepId] || []).filter((item) => item.id !== attachment.id),
+      }));
+      setAttachmentToDelete(null);
+    } catch (error) {
+      console.error("Failed to delete attachment:", error);
+      setAttachmentDeleteError("Unable to delete this attachment. Please try again.");
+    } finally {
+      setIsDeletingAttachment(false);
+    }
   };
 
   const addMessage = async (text: string, comment?: string) => {
@@ -1220,15 +1497,17 @@ export default function IndivisualSidePanel(
               </div>
               {attachments.length ? (
                 <ul className={styles.attachmentList}>
-                  {attachments.map(({ id, file, previewUrl }) => (
-                    <li className={styles.attachmentItem} key={id}>
+                  {attachments.map((attachment) => {
+                    const { id, previewUrl } = attachment;
+                    return (
+                      <li className={styles.attachmentItem} key={id}>
                       {previewUrl ? (
                         <button
                           type="button"
                           className={styles.attachmentPreviewButton}
-                          aria-label={`Preview ${file.name}`}
+                          aria-label={`Preview ${attachment.fileName}`}
                           onClick={() =>
-                            setPreviewedAttachment({ id, file, previewUrl })
+                            setPreviewedAttachment(attachment)
                           }
                         >
                           <img
@@ -1243,24 +1522,59 @@ export default function IndivisualSidePanel(
                       <span className={styles.attachmentInfo}>
                         <span
                           className={styles.attachmentName}
-                          title={file.name}
+                          title={attachment.fileName}
                         >
-                          {file.name}
+                          {attachment.fileName}
                         </span>
                         <span className={styles.attachmentSize}>
-                          {formatFileSize(file.size)}
+                          {formatFileSize(attachment.fileSize)} ·{" "}
+                          {attachment.uploadStatus === "uploading"
+                            ? `Uploading ${Math.round(attachment.uploadProgress || 0)}%`
+                            : attachment.uploadStatus === "completed"
+                              ? "Uploaded"
+                              : "Upload failed"}
                         </span>
+                        {attachment.downloadError && (
+                          <span className={styles.attachmentError} role="alert">
+                            {attachment.downloadError}
+                          </span>
+                        )}
                       </span>
+                      {attachment.uploadStatus === "failed" && (
+                        <button
+                          type="button"
+                          className={styles.retryAttachment}
+                          aria-label={`Retry upload for ${attachment.fileName}`}
+                          title={attachment.uploadError || "Retry upload"}
+                          onClick={() => onRetryAttachment(attachment)}
+                        >
+                          Retry
+                        </button>
+                      )}
+                      {attachment.uploadStatus === "completed" && (
+                        <button
+                          type="button"
+                          className={styles.downloadAttachment}
+                          aria-label={`Download ${attachment.fileName}`}
+                          title="Download"
+                          disabled={attachment.isDownloading}
+                          onClick={() => void onDownloadAttachment(attachment)}
+                        >
+                          <Download size={13} />
+                        </button>
+                      )}
                       <button
                         type="button"
                         className={styles.removeAttachment}
-                        aria-label={`Remove ${file.name}`}
-                        onClick={() => onRemoveAttachment(id)}
+                        aria-label={`Remove ${attachment.fileName}`}
+                        title={attachment.uploadStatus === "uploading" ? "Cancel upload" : "Delete"}
+                        onClick={() => onRemoveAttachment(attachment)}
                       >
                         <Trash2 size={13} />
                       </button>
-                    </li>
-                  ))}
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
                 <p className={styles.emptySectionMessage}>No attachments yet.</p>
@@ -1381,6 +1695,30 @@ export default function IndivisualSidePanel(
         )}
       </SidePanel>
       <Modal
+        isOpen={Boolean(attachmentToDelete)}
+        placement="center"
+        title="Delete attachment?"
+        okText={isDeletingAttachment ? "Deleting..." : "Delete"}
+        cancelText="Cancel"
+        showCancelButton
+        onOk={() => void onConfirmRemoveAttachment()}
+        onCancel={() => {
+          if (!isDeletingAttachment) setAttachmentToDelete(null);
+        }}
+        onClose={() => {
+          if (!isDeletingAttachment) setAttachmentToDelete(null);
+        }}
+      >
+        <p>
+          Delete <strong>{attachmentToDelete?.attachment.fileName}</strong>?
+          {attachmentToDelete?.attachment.uploadStatus === "completed" &&
+            " This removes the file from storage and cannot be undone."}
+        </p>
+        {attachmentDeleteError && (
+          <p className={styles.attachmentError} role="alert">{attachmentDeleteError}</p>
+        )}
+      </Modal>
+      <Modal
         isOpen={Boolean(previewedAttachment)}
         placement="center"
         size="cover"
@@ -1405,7 +1743,7 @@ export default function IndivisualSidePanel(
           <img
             className={styles.imagePreviewImage}
             src={previewedAttachment.previewUrl}
-            alt={previewedAttachment.file.name}
+            alt={previewedAttachment.fileName}
           />
         )}
       </Modal>

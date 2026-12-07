@@ -65,4 +65,34 @@ const upload = async (accept: string) => {
   };
 };
 
-export { download, upload };
+export { download, getFileMetadata, upload };
+export type { FileMetadata };
+import { sha256 as createSha256 } from "@noble/hashes/sha2.js";
+
+type FileMetadata = {
+  fileName: string;
+  contentType: string;
+  fileSize: number;
+  contentHash: string;
+};
+
+const getFileMetadata = async (file: File): Promise<FileMetadata> => {
+  const hash = createSha256.create();
+  const reader = file.stream().getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      hash.update(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return {
+    fileName: file.name,
+    contentType: file.type,
+    fileSize: file.size,
+    contentHash: Array.from(hash.digest(), (byte) => byte.toString(16).padStart(2, "0")).join(""),
+  };
+};
+

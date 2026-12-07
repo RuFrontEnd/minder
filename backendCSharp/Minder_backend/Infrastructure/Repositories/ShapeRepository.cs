@@ -124,13 +124,33 @@ namespace Infrastructure.Repositories
             Guid stepId,
             CancellationToken cancellationToken)
         {
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM steps WHERE id = {stepId} AND project_id = {projectId} FOR UPDATE",
+                cancellationToken);
             var step = await dbContext.Steps.FirstOrDefaultAsync(
                 item => item.ProjectId == projectId && item.Id == stepId,
                 cancellationToken);
             if (step is null) return false;
 
+            var attachments = await dbContext.Attachments
+                .Where(attachment => attachment.StepId == stepId)
+                .ToListAsync(cancellationToken);
+            var attachmentIds = attachments.Select(attachment => attachment.Id).ToArray();
+            var sessions = await dbContext.UploadSessions
+                .Where(session => attachmentIds.Contains(session.AttachmentId) &&
+                    session.Status != "Completed" && session.Status != "Aborted")
+                .Select(session => new { session.AttachmentId, session.StorageUploadId })
+                .ToListAsync(cancellationToken);
+            foreach (var attachment in attachments)
+            {
+                var uploadIds = sessions.Where(session => session.AttachmentId == attachment.Id)
+                    .Select(session => session.StorageUploadId).ToArray();
+                dbContext.AttachmentCleanupJobs.Add(new AttachmentCleanupJob(attachment.Id, attachment.StorageKey, uploadIds));
+            }
             dbContext.Steps.Remove(step);
             await dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return true;
         }
     }

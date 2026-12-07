@@ -258,7 +258,7 @@ public class ProjectController : ControllerBase
         return Ok(step);
     }
 
-    /// <summary>Deletes a step and its dependent relationships.</summary>
+    /// <summary>Deletes a step and its dependent relationships, and schedules attachment cleanup.</summary>
     [Authorize]
     [HttpDelete("{id:guid}/steps/{stepId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

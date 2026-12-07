@@ -15,6 +15,7 @@ using Amazon.S3;
 using StackExchange.Redis;
 using WebAPi.Realtime;
 using WebAPi.PubSub;
+using WebAPi.Background;
 
 var builder = WebApplication.CreateBuilder(args);
 LoadDotEnv(Path.GetFullPath(builder.Environment.ContentRootPath));
@@ -37,6 +38,7 @@ var connectionString = ToNpgsqlConnectionString(rawConnectionString);
 var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
 dataSourceBuilder.EnableDynamicJson(); // �ѨM���Ӫ����� InvalidCastException ���~
 var dataSource = dataSourceBuilder.Build();
+builder.Services.AddSingleton(dataSource);
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(dataSource));
@@ -83,6 +85,7 @@ builder.Services.AddScoped<IAuthRepository, AuthRepository>();
 builder.Services.AddScoped<IShapeRepository, ShapeRepository>();
 builder.Services.AddScoped<ITaskRepository, TaskRepository>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
+builder.Services.AddScoped<IAttachmentRepository, AttachmentRepository>();
 
 // register Provider
 builder.Services.AddScoped<IJwtProvider, JwtProvider>();
@@ -95,9 +98,14 @@ builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<IShapeService, ShapeService>();
 builder.Services.AddScoped<TaskService>();
 builder.Services.AddScoped<MessageService>();
+builder.Services.AddScoped<AttachmentService>();
 
 // AWS S3 Avatar Storage Provider
 builder.Services.AddScoped<IAvatarStorageProvider, S3AvatarStorageProvider>();
+builder.Services.AddScoped<IAttachmentStorageProvider, S3AttachmentStorageProvider>();
+builder.Services.AddScoped<IAttachmentLockProvider, PostgresAttachmentLockProvider>();
+builder.Services.AddHostedService<UploadCleanupWorker>();
+builder.Services.AddHostedService<AttachmentCleanupWorker>();
 
 // add authentication middleware
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
