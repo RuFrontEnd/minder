@@ -59,6 +59,7 @@ type Props = {
   draw: () => void;
   updateShapes: (newShapes: (Terminal | Process | Data | Desicion)[]) => void;
   updateCurves: (newCurves: CommonTypes.ConnectionCurves) => void;
+  positioning: PageIdTypes.Positioning;
   consoles: any;
   setConsoles: any;
   terminateDataChecking: () => void;

@@ -4332,6 +4332,7 @@ export default function IdPage() {
         }}
         updateShapes={updateShapes}
         updateCurves={updateCurves}
+        positioning={positioning}
         consoles={consoles}
         setConsoles={setConsoles}
         terminateDataChecking={terminateDataChecking}

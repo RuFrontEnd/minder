@@ -1308,7 +1308,10 @@ export default function IndivisualSidePanel(
                         <button
                           type="button"
                           className={styles.dependencyItem}
-                          onClick={() => props.setIndivisual(dependency)}
+                          onClick={() => {
+                            props.positioning(dependency.p);
+                            props.setIndivisual(dependency);
+                          }}
                         >
                           <Circle
                             size={8}
