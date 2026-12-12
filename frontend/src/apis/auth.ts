@@ -32,6 +32,14 @@ const login = async (_email: string, _password: string) => {
   });
 };
 
+const requestPasswordReset = async (email: string) => {
+  return axios.post("/auth/forgot-password", { email });
+};
+
+const resetPassword = async (token: string, newPassword: string) => {
+  return axios.post("/auth/reset-password", { token, newPassword });
+};
+
 const logout = async () => {
   return axios.post("/auth/logout");
 };
@@ -75,6 +83,8 @@ axios.interceptors.response.use(
     const isAuthRequest =
       requestUrl.endsWith("/auth/login") ||
       requestUrl.endsWith("/auth/register") ||
+      requestUrl.endsWith("/auth/forgot-password") ||
+      requestUrl.endsWith("/auth/reset-password") ||
       requestUrl.endsWith("/auth/refresh");
 
     if (
@@ -105,6 +115,8 @@ axios.interceptors.response.use(
 export {
   register,
   login,
+  requestPasswordReset,
+  resetPassword,
   logout,
   validateToken,
   getCurrentUser,

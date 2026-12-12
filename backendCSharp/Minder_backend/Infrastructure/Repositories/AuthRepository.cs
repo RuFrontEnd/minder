@@ -49,6 +49,32 @@ namespace Infrastructure.Repositories
             return await dbContext.Users.SingleOrDefaultAsync(u => u.EmailVerificationToken == token);
         }
 
+        public Task<bool> HasValidPasswordResetTokenAsync(string tokenHash, DateTime now)
+        {
+            return dbContext.Users.AnyAsync(user =>
+                user.PasswordResetTokenHash == tokenHash &&
+                user.PasswordResetTokenExpiry > now);
+        }
+
+        public async Task<bool> ConsumePasswordResetTokenAsync(
+            string tokenHash,
+            string passwordHash,
+            DateTime now)
+        {
+            var affectedRows = await dbContext.Users
+                .Where(user =>
+                    user.PasswordResetTokenHash == tokenHash &&
+                    user.PasswordResetTokenExpiry > now)
+                .ExecuteUpdateAsync(updates => updates
+                    .SetProperty(user => user.Password, passwordHash)
+                    .SetProperty(user => user.PasswordResetTokenHash, (string?)null)
+                    .SetProperty(user => user.PasswordResetTokenExpiry, (DateTime?)null)
+                    .SetProperty(user => user.RefreshToken, (string?)null)
+                    .SetProperty(user => user.RefreshTokenExpiryTime, (DateTime?)null));
+
+            return affectedRows == 1;
+        }
+
         public async Task UpdateUserRefreshTokenAsync(Guid userId, string token, DateTime expiry)
         {
             var user = await dbContext.Users.FindAsync(userId);

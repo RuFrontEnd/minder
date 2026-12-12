@@ -33,7 +33,7 @@ FT
 - [] one-click remove redundancies
 - [] modulize steps
 - [] data remark
-- [] forget password
+- [x] forget password
 - [] third-party sign in
 - [] copy
 - [] redo
@@ -79,7 +79,7 @@ dotnet ef migrations remove --project Infrastructure --startup-project WebAPi
 # Activate
 ## backend
 ```
-cd backendCSharp/Minder_backend
+Set-Location C:\Users\User\Desktop\minder\backendCSharp\Minder_backend
 dotnet run --project .\WebApi\WebAPi.csproj --launch-profile http
 ```
 
@@ -87,6 +87,19 @@ dotnet run --project .\WebApi\WebAPi.csproj --launch-profile http
 ```
 cd frontend
 npm run dev
+```
+
+### Password reset
+
+The development frontend URL is configured as `Frontend:BaseUrl` in
+`backendCSharp/Minder_backend/WebApi/appsettings.Development.json`. Set the same
+configuration key to the public frontend URL in deployed environments, for
+example with `Frontend__BaseUrl=https://your-domain.example`.
+
+Apply the password reset fields to the database with:
+
+```powershell
+dotnet ef database update --project Infrastructure --startup-project WebAPi
 ```
 
 ### Redis Cloud

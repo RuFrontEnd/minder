@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Background,
   BackgroundVariant,
@@ -113,7 +119,10 @@ function FlowCard({ data, selected }: NodeProps<FlowNode>) {
       ))}
       <div className={styles.cardHeader}>
         <div className={styles.headerTitle}>
-          <span className={`${styles.statusIndicator} ${styles[tone]}`} aria-hidden="true">
+          <span
+            className={`${styles.statusIndicator} ${styles[tone]}`}
+            aria-hidden="true"
+          >
             <span className={styles.statusIndicatorDot} />
           </span>
           <span className={styles.stepId}>
@@ -123,7 +132,9 @@ function FlowCard({ data, selected }: NodeProps<FlowNode>) {
       </div>
 
       <div className={styles.titleRow}>
-        <span className={styles.title}>{shape.title || "Untitled message"}</span>
+        <span className={styles.title}>
+          {shape.title || "Untitled message"}
+        </span>
       </div>
 
       <div className={styles.cardFooter}>
@@ -178,10 +189,14 @@ export default function FlowCanvas({
   onCursorMove,
 }: Props & { stepStatuses?: Record<string, CommonTypes.StepStatus> }) {
   const initialNodes = useMemo(
-    () => shapes.map((shape) => toFlowNode(shape, selectedShapeId, stepStatuses || {})),
+    () =>
+      shapes.map((shape) =>
+        toFlowNode(shape, selectedShapeId, stepStatuses || {})
+      ),
     [shapes, selectedShapeId, stepStatuses]
   );
-  const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(initialNodes);
+  const [nodes, setNodes, onNodesChange] =
+    useNodesState<FlowNode>(initialNodes);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const reactFlowInstanceRef = useRef<ReactFlowInstance<FlowNode, Edge> | null>(
     null
@@ -191,7 +206,9 @@ export default function FlowCanvas({
   useEffect(() => {
     if (isDraggingNodeRef.current) return;
     setNodes(
-      shapes.map((shape) => toFlowNode(shape, selectedShapeId, stepStatuses || {}))
+      shapes.map((shape) =>
+        toFlowNode(shape, selectedShapeId, stepStatuses || {})
+      )
     );
   }, [shapes, selectedShapeId, stepStatuses, setNodes]);
 
@@ -231,14 +248,12 @@ export default function FlowCanvas({
             animated: false,
             selected: curve.shape.id === selectedEdgeId,
             style: {
-              stroke:
-                curve.shape.id === selectedEdgeId ? "#facc15" : "#9db4d3",
-              strokeWidth: curve.shape.id === selectedEdgeId ? 3 : 2,
+              stroke: curve.shape.id === selectedEdgeId ? "#facc15" : "#9db4d3",
+              strokeWidth: 2,
             },
             markerEnd: {
               type: "arrowclosed",
-              color:
-                curve.shape.id === selectedEdgeId ? "#facc15" : "#9db4d3",
+              color: curve.shape.id === selectedEdgeId ? "#facc15" : "#9db4d3",
               width: 16,
               height: 16,
             },
@@ -266,10 +281,7 @@ export default function FlowCanvas({
     []
   );
 
-  const handleNodeDoubleClick = useCallback(
-    () => onOpenShape(),
-    [onOpenShape]
-  );
+  const handleNodeDoubleClick = useCallback(() => onOpenShape(), [onOpenShape]);
 
   const handleNodeDragStop: OnNodeDrag<FlowNode> = useCallback(
     (_event: MouseEvent | TouchEvent, node: FlowNode) => {
@@ -283,13 +295,10 @@ export default function FlowCanvas({
     [onMoveEnd, onMoveShape]
   );
 
-  const handleNodeDragStart: OnNodeDrag<FlowNode> = useCallback(
-    () => {
-      isDraggingNodeRef.current = true;
-      onMoveStart();
-    },
-    [onMoveStart]
-  );
+  const handleNodeDragStart: OnNodeDrag<FlowNode> = useCallback(() => {
+    isDraggingNodeRef.current = true;
+    onMoveStart();
+  }, [onMoveStart]);
 
   const handleNodeDrag: OnNodeDrag<FlowNode> = useCallback(
     (_event: MouseEvent | TouchEvent, node: FlowNode) => {
@@ -359,9 +368,7 @@ export default function FlowCanvas({
         fitViewOptions={{ padding: 0.3 }}
         minZoom={0.2}
         maxZoom={1.5}
-        className={`${styles.flow} ${
-          isConnectMode ? styles.connectMode : ""
-        }`}
+        className={`${styles.flow} ${isConnectMode ? styles.connectMode : ""}`}
         proOptions={{ hideAttribution: true }}
         defaultEdgeOptions={{ type: "smoothstep" }}
       >
@@ -381,7 +388,8 @@ export default function FlowCanvas({
                     left: position.x,
                     top: position.y,
                     "--cursor-color": user.avatarColor || "#4f46e5",
-                    "--cursor-background": user.avatarBackgroundColor || "#eef2ff",
+                    "--cursor-background":
+                      user.avatarBackgroundColor || "#eef2ff",
                   } as React.CSSProperties
                 }
               >

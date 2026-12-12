@@ -47,6 +47,8 @@ namespace Infrastructure.Persistence
                 entity.Property(e => e.IsEmailVerified).HasColumnName("is_email_verified");
                 entity.Property(e => e.EmailVerificationToken).HasColumnName("email_verification_token");
                 entity.Property(e => e.EmailVerificationTokenExpiry).HasColumnName("email_verification_token_expiry");
+                entity.Property(e => e.PasswordResetTokenHash).HasColumnName("password_reset_token_hash");
+                entity.Property(e => e.PasswordResetTokenExpiry).HasColumnName("password_reset_token_expiry");
                 entity.Property(e => e.RefreshToken).HasColumnName("refresh_token");
                 entity.Property(e => e.RefreshTokenExpiryTime).HasColumnName("refresh_token_expiry_time");
                 entity.Property(e => e.Id)

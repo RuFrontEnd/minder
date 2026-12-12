@@ -5,6 +5,7 @@ using Domain.Repositories;
 using Infrastructure.Persistence;
 using Infrastructure.Provider;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
 using System.Data;
 using System.Security.Cryptography;
@@ -17,7 +18,8 @@ public class AuthService(
     IAuthRepository authRepository,
     IJwtProvider jwtProvider,
     IEmailProvider emailProvider,
-    IAvatarStorageProvider avatarStorageProvider)
+    IAvatarStorageProvider avatarStorageProvider,
+    IConfiguration configuration)
 {
     private static readonly IReadOnlyDictionary<string, string> AvatarExtensions =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -28,6 +30,7 @@ public class AuthService(
         };
 
     private const long MaxAvatarFileSize = 3_000_000;
+    private static readonly TimeSpan PasswordResetTokenLifetime = TimeSpan.FromMinutes(30);
 
     public async Task<AvatarUploadUrlResponse?> CreateAvatarUploadUrlAsync(
         Guid userId,
@@ -257,6 +260,64 @@ public class AuthService(
         await authRepository.SaveChangesAsync();
 
         return true;
+    }
+
+    public async Task RequestPasswordResetAsync(string email)
+    {
+        var user = await authRepository.GetUserAsync(email.Trim());
+        if (user is null || !user.IsEmailVerified)
+        {
+            return;
+        }
+
+        var frontendBaseUrl = configuration["Frontend:BaseUrl"];
+        if (string.IsNullOrWhiteSpace(frontendBaseUrl) ||
+            !Uri.TryCreate(frontendBaseUrl, UriKind.Absolute, out var frontendUri) ||
+            (frontendUri.Scheme != Uri.UriSchemeHttp && frontendUri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new InvalidOperationException("Frontend:BaseUrl must be configured as an absolute HTTP or HTTPS URL.");
+        }
+
+        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+        var now = DateTime.UtcNow;
+        user.SetPasswordResetToken(
+            HashPasswordResetToken(token),
+            now.Add(PasswordResetTokenLifetime));
+        await authRepository.SaveChangesAsync();
+
+        var resetLink =
+            $"{frontendBaseUrl.TrimEnd('/')}/reset-password?token={Uri.EscapeDataString(token)}";
+        await emailProvider.SendPasswordResetEmailAsync(user.Email, resetLink);
+    }
+
+    public async Task<bool> ResetPasswordAsync(string token, string newPassword)
+    {
+        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(newPassword))
+        {
+            return false;
+        }
+
+        var tokenHash = HashPasswordResetToken(token);
+        var now = DateTime.UtcNow;
+        if (!await authRepository.HasValidPasswordResetTokenAsync(tokenHash, now))
+        {
+            return false;
+        }
+
+        var passwordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
+        return await authRepository.ConsumePasswordResetTokenAsync(
+            tokenHash,
+            passwordHash,
+            DateTime.UtcNow);
+    }
+
+    private static string HashPasswordResetToken(string token)
+    {
+        return Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(token)));
     }
 
     public async Task<string?> UpdateUserRefreshTokenAsync(Guid userId, DateTime expiry)

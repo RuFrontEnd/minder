@@ -2,6 +2,7 @@
 using Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace WebAPi.Controllers;
 
@@ -16,6 +17,31 @@ public class AuthController(
     {
         await authService.RegisterUserAsync(request.Email, request.Password, request.FirstName, request.LastName);
         return Ok(new { message = "register successfully! Please check your email to verify your account." });
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("password-reset")]
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
+    {
+        await authService.RequestPasswordResetAsync(request.Email);
+        return Ok(new
+        {
+            message = "If an account exists for this email, a password reset link will be sent."
+        });
+    }
+
+    [AllowAnonymous]
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
+    {
+        var isReset = await authService.ResetPasswordAsync(request.Token, request.NewPassword);
+        if (!isReset)
+        {
+            return BadRequest(new { message = "This password reset link is invalid or expired." });
+        }
+
+        return Ok(new { message = "Password reset successfully. Please sign in with your new password." });
     }
 
     [HttpGet("verify-email")]

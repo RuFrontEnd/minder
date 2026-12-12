@@ -29,6 +29,8 @@
         public bool IsEmailVerified { get; private set; }
         public string? EmailVerificationToken { get; private set; }
         public DateTime? EmailVerificationTokenExpiry { get; private set; }
+        public string? PasswordResetTokenHash { get; private set; }
+        public DateTime? PasswordResetTokenExpiry { get; private set; }
         public string? RefreshToken { get; set; }
         public DateTime? RefreshTokenExpiryTime { get; set; }
 
@@ -44,6 +46,12 @@
             IsEmailVerified = true;
             EmailVerificationToken = null;
             EmailVerificationTokenExpiry = null;
+        }
+
+        public void SetPasswordResetToken(string tokenHash, DateTime expiry)
+        {
+            PasswordResetTokenHash = tokenHash;
+            PasswordResetTokenExpiry = expiry;
         }
 
         public void SetAvatarUrl(string? avatarUrl)

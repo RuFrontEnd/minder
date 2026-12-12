@@ -5,6 +5,7 @@ using Infrastructure.Persistence;
 using Infrastructure.Provider;
 using Infrastructure.Repositories;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
@@ -13,6 +14,7 @@ using Amazon;
 using Amazon.Runtime;
 using Amazon.S3;
 using StackExchange.Redis;
+using System.Threading.RateLimiting;
 using WebAPi.Realtime;
 using WebAPi.PubSub;
 using WebAPi.Background;
@@ -42,6 +44,21 @@ builder.Services.AddSingleton(dataSource);
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(dataSource));
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("password-reset", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(15),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
 
 var redisUrl = Environment.GetEnvironmentVariable("REDIS_URL")
     ?? builder.Configuration.GetConnectionString("Redis");
@@ -179,6 +196,7 @@ builder.Services.AddSingleton<IAmazonS3>(_ =>
 var app = builder.Build();
 
 app.UseRouting();
+app.UseRateLimiter();
 app.UseCors("AllowLocalhost3000");
 app.UseAuthentication();
 app.UseAuthorization();

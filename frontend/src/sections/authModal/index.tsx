@@ -91,6 +91,7 @@ export default function AuthModal(props: AuthModalTypes.Props) {
     };
   }>(init.authInfo);
   const [isAuthorizing, setIsAuthorizing] = useState(false);
+  const [isForgotPassword, setIsForgotPassword] = useState(false);
   const [authMessage, setAuthMessage] = useState({
     status: AlertTypes.Type.succeess,
     text: "",
@@ -109,8 +110,13 @@ export default function AuthModal(props: AuthModalTypes.Props) {
   };
 
   const onClickChangeAuthButton = (_isLogining: boolean) => {
+    setIsForgotPassword(false);
     props.setIsLogin(_isLogining);
     setAuthInfo(init.authInfo);
+    setAuthMessage({
+      status: AlertTypes.Type.succeess,
+      text: "",
+    });
   };
 
   const onClickLoginButton = async () => {
@@ -296,8 +302,44 @@ export default function AuthModal(props: AuthModalTypes.Props) {
     setAuthInfo(_authInfo);
   };
 
+  const onClickRequestPasswordReset = async () => {
+    const email = authInfo.email.value?.trim();
+    if (!email) {
+      const nextAuthInfo = cloneDeep(authInfo);
+      nextAuthInfo.email.status = InputTypes.Status.error;
+      nextAuthInfo.email.comment = "Email is required.";
+      setAuthInfo(nextAuthInfo);
+      return;
+    }
+
+    setIsAuthorizing(true);
+    setAuthMessage({
+      status: AlertTypes.Type.succeess,
+      text: "",
+    });
+
+    try {
+      await authAPIs.requestPasswordReset(email);
+      setAuthMessage({
+        status: AlertTypes.Type.succeess,
+        text: "If an account exists for this email, a password reset link will be sent.",
+      });
+    } catch {
+      setAuthMessage({
+        status: AlertTypes.Type.error,
+        text: "Unable to request a password reset. Please try again.",
+      });
+    } finally {
+      setIsAuthorizing(false);
+    }
+  };
+
   const onClickForgetPasswordButton = () => {
-    return;
+    setIsForgotPassword(true);
+    setAuthMessage({
+      status: AlertTypes.Type.succeess,
+      text: "",
+    });
   };
 
   const onClickProjectCard = (id: ProjectTypes.Project["id"]) => {
@@ -355,6 +397,7 @@ export default function AuthModal(props: AuthModalTypes.Props) {
       status: AlertTypes.Type.succeess,
       text: "",
     });
+    setIsForgotPassword(false);
     setIsAuthorizing(false);
     // ensure modal defaults to Login view when closed
     props.setIsLogin && props.setIsLogin(true);
@@ -398,7 +441,11 @@ export default function AuthModal(props: AuthModalTypes.Props) {
                   <span>Minder</span>
                 </div>
                 <Dialog.Title className={styles.dialogTitle}>
-                  {props.isLogIn ? "Sign In" : "Sign Up"}
+                  {isForgotPassword
+                    ? "Reset Password"
+                    : props.isLogIn
+                      ? "Sign In"
+                      : "Sign Up"}
                 </Dialog.Title>
               </Dialog.Header>
               <Dialog.Body className={styles.dialogBody}>
@@ -406,7 +453,9 @@ export default function AuthModal(props: AuthModalTypes.Props) {
                   className={styles.form}
                   onSubmit={(event) => {
                     event.preventDefault();
-                    if (props.isLogIn) {
+                    if (isForgotPassword) {
+                      void onClickRequestPasswordReset();
+                    } else if (props.isLogIn) {
                       void onClickLoginButton();
                     } else {
                       void onClickSignUpButton();
@@ -425,6 +474,7 @@ export default function AuthModal(props: AuthModalTypes.Props) {
                         autoComplete="email"
                         placeholder="Email"
                         aria-label="Email"
+                        required={isForgotPassword}
                         value={authInfo.email.value || ""}
                         onChange={onChangeEmail}
                       />
@@ -434,32 +484,34 @@ export default function AuthModal(props: AuthModalTypes.Props) {
                     )}
                   </Field.Root>
 
-                  <Field.Root
-                    invalid={Boolean(authInfo.password.comment)}
-                    className={styles.field}
-                  >
-                    <div className={styles.inputRow}>
-                      <LockKeyhole size={16} aria-hidden="true" />
-                      <ChakraInput
-                        className={styles.authInput}
-                        type="password"
-                        autoComplete={
-                          props.isLogIn ? "current-password" : "new-password"
-                        }
-                        placeholder="Password"
-                        aria-label="Password"
-                        value={authInfo.password.value || ""}
-                        onChange={onChangePassword}
-                      />
-                    </div>
-                    {authInfo.password.comment && (
-                      <Field.ErrorText>
-                        {authInfo.password.comment}
-                      </Field.ErrorText>
-                    )}
-                  </Field.Root>
+                  {!isForgotPassword && (
+                    <Field.Root
+                      invalid={Boolean(authInfo.password.comment)}
+                      className={styles.field}
+                    >
+                      <div className={styles.inputRow}>
+                        <LockKeyhole size={16} aria-hidden="true" />
+                        <ChakraInput
+                          className={styles.authInput}
+                          type="password"
+                          autoComplete={
+                            props.isLogIn ? "current-password" : "new-password"
+                          }
+                          placeholder="Password"
+                          aria-label="Password"
+                          value={authInfo.password.value || ""}
+                          onChange={onChangePassword}
+                        />
+                      </div>
+                      {authInfo.password.comment && (
+                        <Field.ErrorText>
+                          {authInfo.password.comment}
+                        </Field.ErrorText>
+                      )}
+                    </Field.Root>
+                  )}
 
-                  {!props.isLogIn && (
+                  {!isForgotPassword && !props.isLogIn && (
                     <>
                       <Field.Root
                         invalid={Boolean(authInfo.confirmPassword.comment)}
@@ -542,10 +594,14 @@ export default function AuthModal(props: AuthModalTypes.Props) {
                     disabled={isAuthorizing}
                     loading={isAuthorizing}
                   >
-                    {props.isLogIn ? "Sign In" : "Sign Up"}
+                    {isForgotPassword
+                      ? "Send reset link"
+                      : props.isLogIn
+                        ? "Sign In"
+                        : "Sign Up"}
                   </ChakraButton>
 
-                  {props.isLogIn && (
+                  {props.isLogIn && !isForgotPassword && (
                     <button
                       type="button"
                       className={styles.forgotPassword}
@@ -557,18 +613,36 @@ export default function AuthModal(props: AuthModalTypes.Props) {
                 </form>
 
                 <div className={styles.switchRow}>
-                  <span>
-                    {props.isLogIn
-                      ? "Don't have an account?"
-                      : "Already have an account?"}
-                  </span>
-                  <button
-                    type="button"
-                    className={styles.switch}
-                    onClick={() => onClickChangeAuthButton(!props.isLogIn)}
-                  >
-                    {props.isLogIn ? "Create one" : "Sign in"}
-                  </button>
+                  {isForgotPassword ? (
+                    <button
+                      type="button"
+                      className={styles.switch}
+                      onClick={() => {
+                        setIsForgotPassword(false);
+                        setAuthMessage({
+                          status: AlertTypes.Type.succeess,
+                          text: "",
+                        });
+                      }}
+                    >
+                      Back to sign in
+                    </button>
+                  ) : (
+                    <>
+                      <span>
+                        {props.isLogIn
+                          ? "Don't have an account?"
+                          : "Already have an account?"}
+                      </span>
+                      <button
+                        type="button"
+                        className={styles.switch}
+                        onClick={() => onClickChangeAuthButton(!props.isLogIn)}
+                      >
+                        {props.isLogIn ? "Create one" : "Sign in"}
+                      </button>
+                    </>
+                  )}
                 </div>
               </Dialog.Body>
             </Dialog.Content>
